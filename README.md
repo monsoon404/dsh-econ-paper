@@ -1,5 +1,7 @@
 # dsh-econ-paper
 
+![dsh-econ-paper](assets/icon.png)
+
 Empirical-economics paper skills for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`). One bundle registers five model-invocable skills, so every session can call them by name instead of copying anything into `~/.dsh/skills`.
 
 中文说明见下方 [中文](#中文)。
