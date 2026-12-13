@@ -16,6 +16,7 @@
     "locale/*.json",
     "docs",
     "icon.svg",
+    "assets/icon.png",
     "README.md",
     "CHANGELOG.md",
     "UPDATING.md",
