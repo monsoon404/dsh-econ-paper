@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-econ-paper
+      name: 'dsh-econ-paper'
+      config: {}

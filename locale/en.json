@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Empirical economics paper skills",
+    "description": "Five cross-session skills for empirical economics papers: research scoping, literature search and citations, data cleaning, Stata regressions and tables, and Word thesis formatting with numeric verification. Name a skill in any new session to load it; email and Stata path are read from ~/.dsh/econ-skills.json.",
+    "detail": "docs/DETAIL.md"
+  }
+}

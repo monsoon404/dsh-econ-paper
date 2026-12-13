@@ -1,0 +1,82 @@
+﻿{
+  "project": "示例：服务型制造与企业 TFP",
+  "data": {
+    "path": "C:/project/02_data/clean/panel.csv",
+    "type": "csv"
+  },
+  "id": "stkcd",
+  "time": "year",
+  "controls": [
+    "Size",
+    "Lev",
+    "ROA",
+    "Growth"
+  ],
+  "cluster": "stkcd",
+  "outdir": "C:/project/04_output",
+  "do_file": "C:/project/03_code/analysis.do",
+  "pre": [
+    "* 可选：在建模前派生变量或限定样本",
+    "capture confirm variable ln_size",
+    "if _rc gen ln_size = ln(Size)"
+  ],
+  "models": [
+    {
+      "name": "M1",
+      "label": "(1) 无控制",
+      "cmd": "reghdfe",
+      "y": "tfp",
+      "x": [
+        "service_ratio"
+      ],
+      "controls": [],
+      "absorb": [
+        "stkcd",
+        "year"
+      ],
+      "cluster": "stkcd"
+    },
+    {
+      "name": "M2",
+      "label": "(2) 加控制",
+      "cmd": "reghdfe",
+      "y": "tfp",
+      "x": [
+        "service_ratio"
+      ],
+      "absorb": [
+        "stkcd",
+        "year"
+      ],
+      "cluster": "stkcd"
+    },
+    {
+      "name": "IV1",
+      "label": "(3) 工具变量",
+      "cmd": "ivreghdfe",
+      "y": "tfp",
+      "x": [],
+      "endog": [
+        "service_ratio"
+      ],
+      "iv": [
+        "IV_serv"
+      ],
+      "absorb": [
+        "year"
+      ],
+      "cluster": "stkcd"
+    }
+  ],
+  "table": {
+    "file": "表5-2_基准回归.rtf",
+    "keep": [
+      "service_ratio"
+    ],
+    "stats": [
+      "N",
+      "r2_a"
+    ],
+    "notes": "括号内为企业层面聚类稳健标准误；*** p<0.01, ** p<0.05, * p<0.1。"
+  }
+}

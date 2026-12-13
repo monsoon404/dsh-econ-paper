@@ -1,0 +1,64 @@
+# 经济学实证研究技能（dsh-econ-paper）
+
+这个插件把五个经济学论文技能注册为 DSH 技能，安装后**每个会话**都能直接调用，并且可以通过更新插件包来更新技能，不需要再手工复制 `~/.dsh/skills`。
+
+## 包含的技能
+
+| 技能 | 用途 |
+|---|---|
+| `econ-research` | 选题、可行性、流程门控、项目脚手架、环境自检 |
+| `econ-literature` | 文献检索、知网/RIS/EndNote 导入、引用格式、OA PDF |
+| `econ-data` | 数据获取、CSMAR/Wind/NBS 导出转换、体检、清洗、面板、IV |
+| `econ-stata` | 回归代码生成/运行、esttab 表、排障、结果核验 |
+| `econ-paper` | 任意 Word 模板填充、md→docx、三线表、数值核验 |
+
+## 怎么用
+
+在新会话里直接说：
+
+- “用 **econ-stata** 跑基准回归”
+- “用 **econ-data** 清洗这个面板”
+- “用 **econ-literature** 检索文献”
+- “用 **econ-paper** 按这个模板排版”
+- 不确定时：“用 **econ-research** 规划”
+
+模型会自动加载技能；不需要斜杠命令。
+
+## 安装
+
+从包目录或打包好的 `.tgz` 安装：
+
+```sh
+dsh plugin add .
+# 或
+dsh plugin add .\dist\dsh-econ-paper-1.0.0.tgz
+```
+
+桌面端可在 **Plugins → Add plugin** 里选择本包目录或 tgz 文件。发布到 npm 之后也可直接 `dsh plugin add dsh-econ-paper`。
+
+## 配置
+
+邮箱与 Stata 路径写在用户级配置文件。文件名沿用 `econ-skills.json`，旧配置无需迁移：
+
+```json
+~/.dsh/econ-skills.json
+{
+  "email": "you@example.edu.cn",
+  "stata_exe": "D:/Stata18/StataMP-64.exe",
+  "openalex_api_key": "",
+  "s2_api_key": "",
+  "fred_api_key": ""
+}
+```
+
+## 更新
+
+见 `UPDATING.md`。本插件安装为本地目录链接时，修改 `skills/` 下的文件后，在 **Plugins** 里禁用再启用本插件（或调用 `set_plugin` 重新组合）即可重载；分发版（npm / 目录）则替换包目录并重新安装。
+
+## 能力边界
+
+- 知网检索/全文、NBS `easyquery`、CSMAR/Wind 免登录抓取：受 API、登录和许可限制，**不做绕过**；提供导出文件解析和页面操作引导。
+- 任意 Word 模板：保留封面/声明/目录/分节/末尾表格；公式 OMML、复杂文本框和 100% 直接格式还原仍可能需人工。
+- 数值核验依赖 `results.csv`；没有结果文件时只能做结构检查。
+
+详细说明见本文件与包内 `README.md`。

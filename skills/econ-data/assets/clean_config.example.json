@@ -1,0 +1,70 @@
+﻿{
+  "input": "C:/project/02_data/raw/panel.xlsx",
+  "sheet": "回归面板",
+  "output": "C:/project/02_data/clean/panel_clean.csv",
+  "id": "stkcd",
+  "time": "year",
+  "dtypes": {
+    "stkcd": "str"
+  },
+  "merge": [
+    {
+      "path": "C:/project/02_data/raw/aux.xlsx",
+      "sheet": "Sheet1",
+      "on": [
+        "stkcd",
+        "year"
+      ],
+      "how": "left",
+      "keep": [
+        "digital"
+      ],
+      "drop_duplicates": true
+    }
+  ],
+  "derive": [
+    {
+      "name": "ln_size",
+      "expr": "log(Size)"
+    }
+  ],
+  "loo": [
+    {
+      "name": "IV_serv",
+      "var": "service_ratio",
+      "by": [
+        "ind2n",
+        "year"
+      ]
+    }
+  ],
+  "filters": [
+    {
+      "name": "剔除疫情三年",
+      "expr": "year < 2020 or year > 2022"
+    }
+  ],
+  "bounds": {
+    "Lev": {
+      "min": 0,
+      "max": 1
+    },
+    "rd": {
+      "max": 100
+    }
+  },
+  "winsorize": {
+    "vars": [
+      "ROA",
+      "Growth",
+      "TobinQ"
+    ],
+    "lower": 1,
+    "upper": 99
+  },
+  "fill": {},
+  "labels": {
+    "tfp": "全要素生产率（LP 法）",
+    "service_ratio": "服务化程度"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "page": {
+    "margin_上_cm": 3.5,
+    "margin_下_cm": 2.6,
+    "margin_左_cm": 3.0,
+    "margin_右_cm": 2.6,
+    "margin_页眉_cm": 2.4,
+    "margin_页脚_cm": 2.0,
+    "paper_cm": "21.0 x 29.7",
+    "orientation": "portrait"
+  },
+  "body": {
+    "font_cn": "宋体",
+    "font_en": "Times New Roman",
+    "size_pt": 10.5,
+    "line_spacing": 1.5,
+    "first_indent_chars": 2.0,
+    "align": "both"
+  },
+  "headings": {
+    "1": {
+      "font_cn": "黑体",
+      "font_en": "Times New Roman",
+      "size_pt": 16.0,
+      "bold": true,
+      "align": "center"
+    },
+    "2": {
+      "font_cn": "黑体",
+      "font_en": "Times New Roman",
+      "size_pt": 14.0,
+      "bold": false,
+      "align": "left"
+    },
+    "3": {
+      "font_cn": "黑体",
+      "font_en": "Times New Roman",
+      "size_pt": 12,
+      "bold": true,
+      "align": "left"
+    },
+    "4": {
+      "font_cn": "黑体",
+      "font_en": "Times New Roman",
+      "size_pt": 12,
+      "bold": true,
+      "align": "left"
+    }
+  }
+}
