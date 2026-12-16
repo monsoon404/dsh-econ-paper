@@ -38,7 +38,7 @@ dsh plugin add .\dist\dsh-econ-paper-1.0.0.tgz
 
 ## 配置
 
-邮箱与 Stata 路径写在用户级配置文件。文件名沿用 `econ-skills.json`，旧配置无需迁移：
+邮箱、Stata 路径等是使用者自己的本机设置，由使用者本人填写在用户级配置文件里——插件本身不含任何个人信息，也不预置邮箱或路径。文件名沿用 `econ-skills.json`，旧配置无需迁移：
 
 ```json
 ~/.dsh/econ-skills.json
