@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.2 — 2026-12-16
+
+- `econ-data`：新增 CNRDS 采集经验 `references/cnrds-access.md`（登录/订阅与试用识别/下载队列→7z→解包的完整流程，字段速查，10 条坑），SKILL.md 增 §12 与数据源行。
+- 实测：CNRDS 个人账号订阅 29 个基础库（含机构投资者持股 IORD）；创新专利研究 CIRD 仅试用 2018–2020、数字化转型 CDTD 试用 2012–2014；CNRDS 机构持股与原 CSMAR Inst 相关约 0.72（口径不同，不可精确复现）。
+
+## 1.0.1 — 2026-12-15
+
+- `econ-data`：新增 CSMAR 直采路径（无机构订阅 / 网页标签页不稳定时）。
+  - 新增 `references/csmar-api-access.md`：鉴权头、saveOutline→pack→轮询→recordDownload→filehost 全链路、常用表 id、12 条实测坑与验证方法。
+  - 新增 `scripts/csmar_fetch.py`：`--dbs/--tree/--fields/--download`，只依赖标准库，凭证走环境变量，内置 Range 并行分块下载。
+  - SKILL.md 数据源表补 CSMAR 权限说明，新增 §11 与参考文件条目。
+- 2026-12-15 实测：官方 `data.csmar.com` 的学校邮箱账号无数据库订阅（usable=0，单表页显示无权限）；
+  经授权门户进入的镜像站（如 `datat.hd11.kstgg.com`）可下载，但页面标签页频繁自关，故以接口脚本为准。
+
 ## 1.0.0 — 2026-12-13
 
 - 包名由本地包 `@local/econ-skills` 改为可发布的 `dsh-econ-paper`，版本线重新从 1.0.0 开始。
