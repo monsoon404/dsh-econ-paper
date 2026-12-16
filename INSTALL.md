@@ -42,7 +42,7 @@ plugin_manager({ action: "install_bundle", target: "C:\\路径\\dsh-econ-paper-1
 
 ## 3. 配置（只配一次）
 
-在用户配置目录建 `~/.dsh/econ-skills.json`（Windows 是 `C:\Users\<你>\.dsh\econ-skills.json`）。文件名沿用旧名，不必改：
+由使用者本人在用户配置目录创建 `~/.dsh/econ-skills.json`（Windows 是 `C:\Users\<你>\.dsh\econ-skills.json`），填入自己的邮箱/Stata 路径等；这些设置不随插件分发，插件源码中不含任何个人信息。文件名沿用旧名，不必改：
 
 ```json
 {
