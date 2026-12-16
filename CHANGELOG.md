@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3 — 2026-12-16
+
+- 描述措辞澄清：邮箱、Stata 路径等是**使用者本机**在 `~/.dsh/econ-skills.json` 中填写的配置，插件本身不含任何个人信息（locale 中英文描述、README、INSTALL、docs/DETAIL 同步修改）。
+- 移除 `cnrds-access.md` 中的 CNRDS 账号名（改为通用表述）。
+
 ## 1.0.2 — 2026-12-16
 
 - `econ-data`：新增 CNRDS 采集经验 `references/cnrds-access.md`（登录/订阅与试用识别/下载队列→7z→解包的完整流程，字段速查，10 条坑），SKILL.md 增 §12 与数据源行。
