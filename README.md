@@ -45,7 +45,7 @@ Name a skill in an ordinary message; no slash command is required.
 
 ## Configuration
 
-Scripts read a user-level file named `~/.dsh/econ-skills.json`. It keeps the original file name so existing setups continue to work:
+Scripts read a user-level file named `~/.dsh/econ-skills.json`. This is where **you** enter your own settings (email, Stata path, API keys); the plugin itself ships no personal information. The file name is unchanged so existing setups continue to work:
 
 ```json
 {
@@ -89,4 +89,4 @@ MIT
 dsh plugin add dsh-econ-paper
 ```
 
-配置写在 `~/.dsh/econ-skills.json`（邮箱、Stata 路径、各 API key）。技能正文、脚本与资源都在 `skills/` 下，更新方式见 `UPDATING.md`；能力边界见 `docs/DETAIL.md`。
+使用者自己的配置（邮箱、Stata 路径、各 API key 等，可选）写在 `~/.dsh/econ-skills.json`；插件不含任何个人信息。技能正文、脚本与资源都在 `skills/` 下，更新方式见 `UPDATING.md`；能力边界见 `docs/DETAIL.md`。
