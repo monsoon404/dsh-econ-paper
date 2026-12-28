@@ -1,6 +1,6 @@
 {
   "name": "dsh-econ-paper",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Five skills for empirical economics papers in DeepSeek Harness: research scoping, literature and citations, data cleaning, Stata regressions, and Word thesis formatting with numeric verification.",
   "type": "module",
   "main": "index.js",
@@ -39,7 +39,7 @@
     }
   },
   "engines": {
-    "dsh": "^0.3.0-rc.1"
+    "dsh": "^0.3.0-rc.1 || ^0.4.0-rc.1"
   },
   "license": "MIT",
   "repository": {

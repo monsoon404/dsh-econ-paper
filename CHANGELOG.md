@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4 — 2026-12-28
+
+- 适配 DSH `0.4.0-rc.1`：`engines.dsh` 由 `^0.3.0-rc.1` 扩为 `^0.3.0-rc.1 || ^0.4.0-rc.1`。
+- 核对 0.3.0-rc.1 → 0.4.0-rc.1 的升级指南：没有条目涉及本插件使用的 `ctx.skills.registerProvider`、技能清单字段或 `dsh.bundle` 清单；插件代码不变。
+- README、INSTALL 中的 DSH 版本要求与示例安装包名同步更新。
+
 ## 1.0.3 — 2026-12-16
 
 - 描述措辞澄清：邮箱、Stata 路径等是**使用者本机**在 `~/.dsh/econ-skills.json` 中填写的配置，插件本身不含任何个人信息（locale 中英文描述、README、INSTALL、docs/DETAIL 同步修改）。
