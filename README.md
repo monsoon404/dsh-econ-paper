@@ -23,7 +23,7 @@ From this package directory or a packed tarball:
 ```sh
 dsh plugin add .
 # or
-dsh plugin add .\dist\dsh-econ-paper-1.0.4.tgz
+dsh plugin add .\dist\dsh-econ-paper-1.0.5.tgz
 ```
 
 In the Desktop app use **Plugins → Add plugin** and pick the package folder or the `.tgz` file. Once the package is published to npm, `dsh plugin add dsh-econ-paper` installs it directly.
@@ -38,7 +38,7 @@ Name a skill in an ordinary message; no slash command is required.
 
 ## Requirements
 
-- DSH `^0.3.0-rc.1 || ^0.4.0-rc.1` (verified on 0.3.0-rc.1 and 0.4.0-rc.1).
+- DSH `^0.3.0-rc.1 || ^0.4.0-rc.1` (verified on 0.3.0-rc.1, 0.4.0-rc.1 and 0.4.0-rc.2).
 - Python 3.9+ on `PATH` for the bundled scripts (`python` on Windows, `python3` elsewhere).
 - Stata 17+ only when `econ-stata` should actually run regressions; generating do-files and reading logs works without it.
 - The docx scripts need `python-docx` and `lxml`. DSH's bundled Python already provides them; a separate interpreter needs both installed.

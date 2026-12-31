@@ -41,6 +41,30 @@ def _need_pandas():
         raise SystemExit(3)
 
 
+def _read_csv_typed(path: Path, enc: str):
+    """读 CSV 时保留前导零代码列（如 stkcd=000001），其余列按数值推断。
+
+    直接 pd.read_csv 会把 "000001" 推断成整数 1，体检报告里股票代码全错、
+    面板个体数也可能算错；这里先全列按字符串读，再逐列判断能否转数值。
+    """
+    pd = _need_pandas()
+    raw = pd.read_csv(path, encoding=enc, dtype=str)
+    data = {}
+    for c in raw.columns:
+        s = raw[c].astype("string")
+        nn = s.dropna()
+        if len(nn) == 0:
+            data[c] = pd.to_numeric(s, errors="coerce")
+            continue
+        has_leading_zero = bool(nn.str.match(r"^0\d+$").any())
+        conv = pd.to_numeric(s, errors="coerce")
+        if (not has_leading_zero) and conv.notna().sum() >= max(1, int(len(nn) * 0.8)):
+            data[c] = conv
+        else:
+            data[c] = s
+    return pd.DataFrame(data)
+
+
 def load_frame(path: Path, sheet=None, encoding=None):
     pd = _need_pandas()
     suffix = path.suffix.lower()
@@ -50,10 +74,10 @@ def load_frame(path: Path, sheet=None, encoding=None):
         return pd.read_stata(path)
     for enc in ([encoding] if encoding else ["utf-8-sig", "utf-8", "gb18030"]):
         try:
-            return pd.read_csv(path, encoding=enc)
+            return _read_csv_typed(path, enc)
         except UnicodeDecodeError:
             continue
-    return pd.read_csv(path, encoding="latin-1")
+    return _read_csv_typed(path, "latin-1")
 
 
 def py(v):
@@ -185,16 +209,20 @@ def to_markdown(prof, title):
                      f"平衡个体 {p['balanced_ids']}，非平衡 {p['unbalanced_ids']}")
     if prof["warnings"]:
         lines += ["", "## 警告", ""] + [f"- {w}" for w in prof["warnings"]]
-    lines += ["", "## 变量", "",
-              "| 变量 | 类型 | 缺失% | 唯一值 | 最小 | p1 | 中位 | p99 | 最大 |",
-              "|---|---|---|---|---|---|---|---|---|"]
+    lines += ["", "## 变量（均值/标准差可直接用于论文描述性统计表）", "",
+              "| 变量 | 类型 | 缺失% | 唯一值 | 均值 | 标准差 | 最小 | p1 | 中位 | p99 | 最大 |",
+              "|---|---|---|---|---|---|---|---|---|---|---|"]
+    def f(v, spec=".4g"):
+        return "-" if v is None else format(v, spec)
+
     for c in prof["columns"]:
         if c["numeric"]:
             lines.append(
                 f"| {c['name']} | {c['dtype']} | {c['missing_pct']} | {c['unique']} | "
+                f"{f(c.get('mean'))} | {f(c.get('sd'))} | "
                 f"{c.get('min')} | {c.get('p1')} | {c.get('p50')} | {c.get('p99')} | {c.get('max')} |")
         else:
-            lines.append(f"| {c['name']} | {c['dtype']} | {c['missing_pct']} | {c['unique']} | - | - | - | - | - |")
+            lines.append(f"| {c['name']} | {c['dtype']} | {c['missing_pct']} | {c['unique']} | - | - | - | - | - | - | - |")
     return "\n".join(lines) + "\n"
 
 

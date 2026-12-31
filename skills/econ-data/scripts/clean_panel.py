@@ -70,51 +70,144 @@ def _need_pandas():
         raise SystemExit(3)
 
 
-def load_frame(path: str, sheet=None, encoding=None):
+def _stata_varname(name: str) -> str:
+    """Stata 变量名：<=32 字符，字母/下划线开头，只含字母数字下划线。"""
+    import re
+    s = re.sub(r"[^0-9A-Za-z_]", "_", str(name))
+    if not s or s[0].isdigit():
+        s = "v_" + s
+    return s[:32]
+
+
+def load_frame(path: str, sheet=None, encoding=None, dtypes=None):
+    """读取输入表。dtypes 为 {列名: "str"} 时在**读取阶段**生效。
+
+    必须在 read_csv 时就指定字符串列，否则 "000001" 会先被推断成整数 1，
+    事后再 astype(str) 只能得到 "1"，前导零已经丢失（CSMAR 股票代码常见）。
+    """
     pd = _need_pandas()
     p = Path(path)
     if not p.is_file():
         raise FileNotFoundError(path)
+    dtype_map = {k: str for k, v in (dtypes or {}).items() if str(v).lower() == "str"}
     suffix = p.suffix.lower()
     if suffix in (".xlsx", ".xlsm", ".xls"):
-        return pd.read_excel(p, sheet_name=sheet if sheet is not None else 0)
+        return pd.read_excel(p, sheet_name=sheet if sheet is not None else 0,
+                             dtype=dtype_map or None)
     if suffix == ".dta":
         return pd.read_stata(p)
     for enc in ([encoding] if encoding else ["utf-8-sig", "utf-8", "gb18030"]):
         try:
-            return pd.read_csv(p, encoding=enc)
+            use_dtype = None
+            if dtype_map:
+                head = pd.read_csv(p, nrows=0, encoding=enc)
+                use_dtype = {k: v for k, v in dtype_map.items() if k in head.columns} or None
+            return pd.read_csv(p, encoding=enc, dtype=use_dtype)
         except UnicodeDecodeError:
             continue
     return pd.read_csv(p, encoding="latin-1")
 
 
-def write_frame(df, path: str):
+def write_frame(df, path: str, labels=None, log=None):
+    """扩展名决定输出格式：.xlsx / .dta / 其他按 CSV（UTF-8-SIG）。
+
+    .dta 写入 Stata 118 格式（支持中文变量标签），并把 labels 写成变量标签；
+    若列名不是合法 Stata 变量名则按规则改名并在 clean_log 里记一条警告。
+    """
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    if p.suffix.lower() in (".xlsx", ".xlsm"):
+    suffix = p.suffix.lower()
+    if suffix in (".xlsx", ".xlsm"):
         df.to_excel(p, index=False)
-    else:
-        df.to_csv(p, index=False, encoding="utf-8-sig")
+        return
+    if suffix == ".dta":
+        out = df.copy()
+        rename, applied_labels = {}, {}
+        for c in out.columns:
+            new = _stata_varname(c)
+            if new in out.columns and new != c:
+                new = _stata_varname(f"{c}_v")
+            if new != c:
+                rename[c] = new
+            lab = (labels or {}).get(c)
+            if lab:
+                applied_labels[new] = str(lab)[:80]
+        if rename:
+            out = out.rename(columns=rename)
+            if log is not None:
+                log.setdefault("warnings", []).append(
+                    f"输出 .dta 时以下列名不是合法 Stata 变量名，已改名: {rename}")
+        # 字符串列中的空字符串在 Stata 里就是普通字符串缺失，pandas 会处理
+        out.to_stata(p, write_index=False, version=118,
+                     variable_labels=applied_labels or None)
+        return
+    df.to_csv(p, index=False, encoding="utf-8-sig")
 
 
 def _cast_for_merge(left, right, on, log):
+    """让两表的合并键可比：数值↔字符串、以及不补零的数字代码。
+
+    典型场景：主表 stkcd 为字符串 "000036"，附表来自 Excel 数值列 36 或
+    字符串 "36"。不处理会 0% 匹配且只在日志里留一条警告。字符串一侧若是
+    定宽数字代码，数值/短代码一侧左侧补零到同一宽度。
+    """
     pd = _need_pandas()
     for col in on:
         if col not in left or col not in right:
             continue
         lt, rt = left[col].dtype, right[col].dtype
-        if lt == rt:
-            continue
-        # One side string, one side numeric: the most common cause of a silent
-        # 0% merge.  Cast both to string and strip a trailing ".0".
-        if pd.api.types.is_numeric_dtype(left[col]) or pd.api.types.is_numeric_dtype(right[col]):
-            def as_key(s):
-                return s.map(lambda v: str(int(v)) if isinstance(v, float) and v.is_integer()
-                             else ("" if pd.isna(v) else str(v).strip()))
-            left[col] = as_key(left[col])
-            right[col] = as_key(right[col])
+        lnum, rnum = pd.api.types.is_numeric_dtype(left[col]), pd.api.types.is_numeric_dtype(right[col])
+
+        if not (lnum or rnum):
+            # 两边都是字符串：只有“纯数字且宽度不一致”时才补零对齐
+            lv = left[col].dropna().astype(str).str.strip()
+            rv = right[col].dropna().astype(str).str.strip()
+            if lv.empty or rv.empty:
+                continue
+            if not (lv.str.isdigit().all() and rv.str.isdigit().all()):
+                continue
+            widths = set(lv.str.len()) | set(rv.str.len())
+            if len(widths) <= 1:
+                continue
+            width = max(widths)
+            left[col] = left[col].map(
+                lambda v: "" if pd.isna(v) else str(v).strip().zfill(width))
+            right[col] = right[col].map(
+                lambda v: "" if pd.isna(v) else str(v).strip().zfill(width))
             log.append({"step": "merge_type_cast", "column": col,
-                        "from": [str(lt), str(rt)], "to": "string"})
+                        "from": [str(lt), str(rt)], "to": "string", "zero_pad_width": width})
+            continue
+
+        if lnum and rnum:
+            continue
+
+        # 一边数值一边字符串：统一成字符串，并按字符串侧定宽代码补零
+        width = 0
+        for s, isnum in ((left[col], lnum), (right[col], rnum)):
+            if isnum:
+                continue
+            vals = [str(v).strip() for v in s.dropna().unique() if str(v).strip().isdigit()]
+            if vals and len({len(v) for v in vals}) == 1 and len(vals[0]) > 1:
+                width = max(width, len(vals[0]))
+            elif vals:
+                width = max(width, max(len(v) for v in vals))
+
+        def as_key(s, isnum):
+            if isnum:
+                def fmt(v):
+                    if pd.isna(v):
+                        return ""
+                    if isinstance(v, float) and v.is_integer():
+                        v = int(v)
+                    t = str(v).strip()
+                    return t.zfill(width) if width and t.isdigit() else t
+                return s.map(fmt)
+            return s.map(lambda v: "" if pd.isna(v) else str(v).strip())
+
+        left[col] = as_key(left[col], lnum)
+        right[col] = as_key(right[col], rnum)
+        log.append({"step": "merge_type_cast", "column": col,
+                    "from": [str(lt), str(rt)], "to": "string", "zero_pad_width": width})
 
 
 def clean(cfg: dict, dry_run=False) -> tuple:
@@ -126,7 +219,7 @@ def clean(cfg: dict, dry_run=False) -> tuple:
         "steps": [],
         "warnings": [],
     }
-    df = load_frame(cfg["input"], cfg.get("sheet"), cfg.get("encoding"))
+    df = load_frame(cfg["input"], cfg.get("sheet"), cfg.get("encoding"), cfg.get("dtypes"))
     df.columns = [str(c).strip() for c in df.columns]
     log["rows_loaded"] = int(len(df))
     log["input_sha256"] = hashlib.sha256(Path(cfg["input"]).read_bytes()).hexdigest()[:16]
@@ -147,7 +240,12 @@ def clean(cfg: dict, dry_run=False) -> tuple:
 
     # ---- merges (before winsorizing) ----
     for i, spec in enumerate(cfg.get("merge") or [], 1):
-        aux = load_frame(spec["path"], spec.get("sheet"), spec.get("encoding"))
+        on_cols = spec.get("on") or [cfg["id"], cfg["time"]]
+        # 主表键为字符串（如 "000036"）时，附表键也必须在读取阶段按字符串读入，
+        # 否则附表的 000036 会先被推断成 36，合并匹配率变 0。
+        aux_dtypes = {c: "str" for c in on_cols
+                      if c in df.columns and not pd.api.types.is_numeric_dtype(df[c])}
+        aux = load_frame(spec["path"], spec.get("sheet"), spec.get("encoding"), aux_dtypes)
         aux.columns = [str(c).strip() for c in aux.columns]
         on = spec.get("on") or [cfg["id"], cfg["time"]]
         _cast_for_merge(df, aux, on, log["steps"])
@@ -285,6 +383,22 @@ def codebook(df, cfg, log):
                          f"{s.mean():.4g} | {s.min():.4g} | {s.max():.4g} |")
         else:
             lines.append(f"| {c} | {labels.get(c, '')} | {s.dtype} | {int(s.isna().sum())} | - | - | - |")
+    lines += ["", "## 样本筛选与流失", "",
+              "| 步骤 | 规则 / 文件 | 删除 | 剩余 |", "|---|---|---|---|",
+              f"| 初始 | 读入 `{Path(cfg['input']).name}` | - | {log['rows_loaded']} |"]
+    remaining = log["rows_loaded"]
+    for step in log["steps"]:
+        if step["step"] == "merge":
+            delta = step["rows_after"] - step["rows_before"]
+            remaining = step["rows_after"]
+            lines.append(
+                f"| 合并 | {Path(step['table']).name}（匹配 {step['matched']}/{step['rows_before']}，"
+                f"{step['match_rate_pct']}%） | {delta:+d} | {remaining} |")
+        elif step["step"] == "filter":
+            remaining -= step["dropped"]
+            lines.append(
+                f"| 筛选 | {step['name']}：`{step['expr']}` | -{step['dropped']} | {remaining} |")
+    lines.append(f"| **最终** | — | -{log['rows_dropped_total']} | **{log['rows_final']}** |")
     lines += ["", "## 处理记录", ""]
     for step in log["steps"]:
         if step["step"] in ("winsorize", "bound", "merge", "fill", "filter", "leave_one_out"):
@@ -316,7 +430,7 @@ def main(argv=None) -> int:
         return 2
 
     if not args.dry_run:
-        write_frame(df, cfg["output"])
+        write_frame(df, cfg["output"], cfg.get("labels"), log)
         out = Path(cfg["output"])
         out.with_suffix(".clean_log.json").write_text(
             json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")

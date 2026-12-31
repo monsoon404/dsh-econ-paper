@@ -31,7 +31,7 @@
 ```sh
 dsh plugin add .
 # 或
-dsh plugin add .\dist\dsh-econ-paper-1.0.0.tgz
+dsh plugin add .\dist\dsh-econ-paper-1.0.5.tgz
 ```
 
 桌面端可在 **Plugins → Add plugin** 里选择本包目录或 tgz 文件。发布到 npm 之后也可直接 `dsh plugin add dsh-econ-paper`。
@@ -54,6 +54,13 @@ dsh plugin add .\dist\dsh-econ-paper-1.0.0.tgz
 ## 更新
 
 见 `UPDATING.md`。本插件安装为本地目录链接时，修改 `skills/` 下的文件后，在 **Plugins** 里禁用再启用本插件（或调用 `set_plugin` 重新组合）即可重载；分发版（npm / 目录）则替换包目录并重新安装。
+
+## 数据与 Stata 脚本的可靠性（1.0.5 起）
+
+- `econ-data/scripts/clean_panel.py`：读取 CSV/Excel 时按 `dtypes` 保留股票代码等字段的前导零（`000001` 不再变成 `1`）；输出 `.dta` 时写入真正的 Stata 118 格式并保留变量标签；合并定宽数字代码时自动补零对齐；`codebook.md` 增加「样本筛选与流失」表。
+- `econ-data/scripts/data_probe.py`：读取 CSV 保留前导零；Markdown 报告的变量表显示均值与标准差。
+- `econ-stata/scripts/make_do.py`：字符串型的 id/time/absorb/cluster 自动 `encode` 为 `<var>_n` 并通过 `$V_*` 引用，避免 `xtset`/`reghdfe` 的 `r(109)` 错误。
+- 这些修复在 1.0.5 用合成 CSMAR 面板和 Stata 18 做过端到端复测；完整说明见 `CHANGELOG.md`。
 
 ## 能力边界
 

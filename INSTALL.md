@@ -2,24 +2,24 @@
 
 这个包给 DeepSeek Harness（`dsh`）注册五个经济学论文技能：`econ-research`、`econ-literature`、`econ-data`、`econ-stata`、`econ-paper`。装好之后，任何新会话里直接点名技能就能用，不需要斜杠命令，也不用手工往 `~/.dsh/skills` 拷文件。
 
-分发物：`dsh-econ-paper-1.0.4.tgz`（约 170 KB）。
+分发物：`dsh-econ-paper-1.0.5.tgz`（约 190 KB）。
 
 ## 1. 安装
 
 ### 桌面端（推荐）
 
-**Plugins → Add plugin** → 选中 `dsh-econ-paper-1.0.4.tgz`（或解压后的 `package` 文件夹）→ 确认安装 → 按提示刷新页面。
+**Plugins → Add plugin** → 选中 `dsh-econ-paper-1.0.5.tgz`（或解压后的 `package` 文件夹）→ 确认安装 → 按提示刷新页面。
 
 ### 命令行
 
 ```powershell
-dsh plugin add C:\路径\dsh-econ-paper-1.0.4.tgz
+dsh plugin add C:\路径\dsh-econ-paper-1.0.5.tgz
 ```
 
 也可以先解压再装目录：
 
 ```powershell
-tar -xzf dsh-econ-paper-1.0.4.tgz
+tar -xzf dsh-econ-paper-1.0.5.tgz
 dsh plugin add .\package
 ```
 
@@ -28,14 +28,14 @@ dsh plugin add .\package
 把 tgz 的绝对路径交给代理，让它调用：
 
 ```text
-plugin_manager({ action: "install_bundle", target: "C:\\路径\\dsh-econ-paper-1.0.4.tgz" })
+plugin_manager({ action: "install_bundle", target: "C:\\路径\\dsh-econ-paper-1.0.5.tgz" })
 ```
 
 安装结果显示 `application: "applied"` 才算生效；`restart-required` 时重启 DSH。
 
 ## 2. 依赖
 
-- DSH `0.3.0-rc.1` 及更新的 0.3.x，或 `0.4.0-rc.1` 及更新的 0.4.x（包内 `engines.dsh` 已声明）。
+- DSH `0.3.0-rc.1` 及更新的 0.3.x，或 `0.4.0-rc.1` 及更新的 0.4.x（含 `0.4.0-rc.2`；包内 `engines.dsh` 已声明）。
 - Python 3.9+（脚本用；Windows 上命令名 `python`，macOS/Linux 用 `python3`）。
 - Stata 17+ **可选**：只有要让 `econ-stata` 真的跑回归时才需要；生成 do 文件、读日志、核数字不需要 Stata。
 - Word 相关脚本需要 `python-docx` 和 `lxml`。DSH 自带的 Python 已经有；如果用自己的 Python，先 `pip install python-docx lxml`。

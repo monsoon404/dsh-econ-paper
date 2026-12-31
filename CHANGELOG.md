@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.5 — 2026-12-31
+
+- 修复 6 个原包脚本漏洞（由 WorkBuddy 侧技能锻造师在「整理基准回归所需数据」实测中发现并验证，修复后已用合成 CSMAR 面板 + Stata 18 端到端复测通过）：
+  1. `econ-data/scripts/clean_panel.py`：`dtypes` 改为**读取阶段**生效——原先 CSV 先被推断成数值再 `astype(str)`，`stkcd=000001` 会丢前导零变成 `1`；
+  2. `clean_panel.py` `write_frame`：输出 `.dta` 真正写 Stata 118 格式（含中文变量标签；非法列名自动改名并记入警告）——原先把 CSV 文本存成 `.dta`，Stata `use` 报错；
+  3. `clean_panel.py` `_cast_for_merge`：定宽数字代码（如 6 位股票代码）合并键左侧补零对齐，避免 0% 匹配；
+  4. `clean_panel.py` `codebook`：新增「样本筛选与流失」表（初始 N → 合并/各筛选步 → 最终 N）；
+  5. `econ-data/scripts/data_probe.py`：读 CSV 保留前导零代码列；Markdown 报告变量表新增**均值、标准差**列（此前只算不展示）；
+  6. `econ-stata/scripts/make_do.py`：字符串的 id/time/absorb/cluster 自动 `encode` 成 `<var>_n` 并经 `$V_*` 引用——原先 `xtset`/`reghdfe absorb()/cluster()` 遇字符串变量直接报 `r(109)`。
+- 复测记录：1503 行合成面板 → 1261 行；合并匹配 1203/1503；`.dta` 输出 pandas/Stata 均可读且标签完整；字符串 ID 基准回归 N=1000/947 正常出表。
+
+
 ## 1.0.4 — 2026-12-28
 
 - 适配 DSH `0.4.0-rc.1`：`engines.dsh` 由 `^0.3.0-rc.1` 扩为 `^0.3.0-rc.1 || ^0.4.0-rc.1`。

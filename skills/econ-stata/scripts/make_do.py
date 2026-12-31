@@ -93,7 +93,30 @@ def _join(items) -> str:
     return " ".join(str(x) for x in (items or []) if str(x).strip())
 
 
-def _model_command(m: dict, spec: dict, index: int) -> str:
+def _categorical_vars(spec: dict) -> list:
+    """需要在 do 开头做“字符串则 encode”的变量：面板 id、聚类、吸收变量。"""
+    seen, out = set(), []
+    def add(v):
+        v = str(v).strip() if v else ""
+        if v and v not in seen:
+            seen.add(v); out.append(v)
+    add(spec.get("id"))
+    add(spec.get("time"))
+    add(spec.get("cluster"))
+    for m in spec.get("models") or []:
+        add(m.get("cluster"))
+        for a in (m.get("absorb") or []):
+            add(a)
+    return out
+
+
+def _ref(v: str, cat) -> str:
+    """分类变量统一通过 $V_<var> 引用：数值原样、字符串已 encode 成 <var>_n。"""
+    v = str(v).strip()
+    return f"$V_{v}" if v in (cat or ()) else v
+
+
+def _model_command(m: dict, spec: dict, index: int, cat=None) -> str:
     cmd = (m.get("cmd") or "reghdfe").lower()
     y = m.get("y") or spec.get("y")
     if not y:
@@ -104,23 +127,24 @@ def _model_command(m: dict, spec: dict, index: int) -> str:
         controls = spec.get("controls", [])
     rhs = _join(list(xs) + list(controls))
     cluster = m.get("cluster") or spec.get("cluster") or ""
-    absorb = _join(m.get("absorb") or [])
+    absorb = _join(_ref(a, cat) for a in (m.get("absorb") or []))
     condition = (m.get("if") or "").strip()
     cond = f" if {condition}" if condition else ""
     extra = (m.get("options") or "").strip()
     extra = (" " + extra) if extra else ""
 
+    cluster_ref = _ref(cluster, cat) if cluster else ""
     if cmd == "reghdfe":
         if not absorb:
             raise ValueError(f"模型 {index} 的 reghdfe 需要 absorb")
-        vce = f" vce(cluster {cluster})" if cluster else " vce(robust)"
+        vce = f" vce(cluster {cluster_ref})" if cluster else " vce(robust)"
         return (f"reghdfe {y} {rhs}{cond}, absorb({absorb}){vce}{extra}").strip()
     if cmd == "ivreghdfe":
         endog = _join(m.get("endog") or xs)
         iv = _join(m.get("iv") or [])
         if not endog or not iv:
             raise ValueError(f"模型 {index} 的 ivreghdfe 需要 endog 与 iv")
-        vce = f" vce(cluster {cluster})" if cluster else ""
+        vce = f" vce(cluster {cluster_ref})" if cluster else ""
         ab = f" absorb({absorb})" if absorb else ""
         return f"ivreghdfe {y} {rhs} ({endog} = {iv}){cond}, {ab}{vce}{extra}".replace(" ,", ",").strip()
     if cmd == "ivreg2":
@@ -130,22 +154,22 @@ def _model_command(m: dict, spec: dict, index: int) -> str:
             raise ValueError(f"模型 {index} 的 ivreg2 需要 endog 与 iv")
         opts = "robust"
         if cluster:
-            opts += f" cluster({cluster})"
+            opts += f" cluster({cluster_ref})"
         return f"ivreg2 {y} {rhs} ({endog} = {iv}){cond}, {opts}{extra}".strip()
     if cmd == "reg":
-        opts = f"cluster({cluster})" if cluster else "robust"
+        opts = f"cluster({cluster_ref})" if cluster else "robust"
         return f"reg {y} {rhs}{cond}, {opts}{extra}".strip()
     if cmd == "areg":
         if not absorb:
             raise ValueError(f"模型 {index} 的 areg 需要 absorb")
         opts = f"absorb({absorb})"
         if cluster:
-            opts += f" cluster({cluster})"
+            opts += f" cluster({cluster_ref})"
         return f"areg {y} {rhs}{cond}, {opts}{extra}".strip()
     if cmd == "xtreg":
         opts = "fe"
         if cluster:
-            opts += f" cluster({cluster})"
+            opts += f" cluster({cluster_ref})"
         return f"xtreg {y} {rhs}{cond}, {opts}{extra}".strip()
     raise ValueError(f"模型 {index} 使用了不支持的 cmd: {cmd}")
 
@@ -299,10 +323,31 @@ def build(spec: dict) -> str:
     ]
     lines += _import_block(spec.get("data") or {})
     lines += [""]
+    cat = _categorical_vars(spec)
+    if cat:
+        lines += [
+            "* ---- 字符串 id/cluster/absorb 变量自动 encode ----",
+            "* xtset 与 reghdfe 的 absorb()/cluster() 不接受字符串变量（r(109)）；",
+            "* 若变量本身是数值（含导入时被转成数值的代码），则原样使用。",
+            f"foreach v in {' '.join(cat)} {{",
+            "    capture confirm string variable `v'",
+            "    if _rc == 0 {",
+            "        capture drop `v'_n",
+            "        encode `v', gen(`v'_n)",
+            "        global V_`v' `v'_n",
+            "    }",
+            "    else {",
+            "        global V_`v' `v'",
+            "    }",
+            "}",
+            "",
+        ]
     if spec.get("id") and spec.get("time"):
+        id_ref = _ref(spec["id"], cat)
+        time_ref = _ref(spec["time"], cat)
         lines += [
             f"* ---- 面板设定 ----",
-            f"xtset {spec['id']} {spec['time']}",
+            f"xtset {id_ref} {time_ref}",
             "capture xtdescribe",
             "",
         ]
@@ -320,7 +365,7 @@ def build(spec: dict) -> str:
         if not name.replace("_", "").isalnum():
             raise ValueError(f"模型名必须是字母数字下划线: {name}")
         label = m.get("label") or name
-        command = _model_command(m, spec, i)
+        command = _model_command(m, spec, i, cat)
         lines.append(f"* {label}")
         lines.append(f"eststo {name}: {command}")
         lines.append(f'_econ_export_results "{name}" "`outdir\'"')

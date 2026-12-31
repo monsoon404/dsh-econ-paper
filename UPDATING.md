@@ -21,6 +21,10 @@ dsh plugin add dsh-econ-paper@<version>
 
 注意：pnpm 可能不解析发布不足 24 小时的最新版本，需要显式写版本号才能立刻装上。
 
+## 从 1.0.4 及更早版本升级到 1.0.5
+
+1.0.5 只改了 `skills/econ-data/scripts/clean_panel.py`、`data_probe.py` 与 `skills/econ-stata/scripts/make_do.py` 的脚本实现，并更新 `CHANGELOG.md` / 文档；技能名、配置路径 `~/.dsh/econ-skills.json` 和用户数据格式都不变。已安装用户更新到 1.0.5 后重新加载技能即可，旧配置继续生效。
+
 ## 分发包更新
 
 1. 用新版本目录替换旧包（或解压新 zip 到新目录）；
