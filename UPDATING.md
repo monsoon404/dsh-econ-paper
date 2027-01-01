@@ -25,6 +25,10 @@ dsh plugin add dsh-econ-paper@<version>
 
 1.0.5 只改了 `skills/econ-data/scripts/clean_panel.py`、`data_probe.py` 与 `skills/econ-stata/scripts/make_do.py` 的脚本实现，并更新 `CHANGELOG.md` / 文档；技能名、配置路径 `~/.dsh/econ-skills.json` 和用户数据格式都不变。已安装用户更新到 1.0.5 后重新加载技能即可，旧配置继续生效。
 
+## 从 1.0.5 升级到 1.0.6
+
+1.0.6 同步了 `wb-enco-paper` v2.0.2 的 Word 排版/数值核验修复，更新 `skills/econ-paper/` 下 5 个脚本、3 份参考文档、`assets/profile.example.json` 与 `SKILL.md`，并把 `office-docx` 的表述改为平台通用说法；技能名、插件结构和配置路径不变。注意 `fill_template.py` 现在遇到未匹配的 Markdown 章节会返回退出码 1（仍写出 docx 供排查），并新增可选参数 `verify_numbers.py --strict-columns` 及 `tables.json` 的 `columns`/`model_map` 字段。
+
 ## 分发包更新
 
 1. 用新版本目录替换旧包（或解压新 zip 到新目录）；

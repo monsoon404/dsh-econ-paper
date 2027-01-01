@@ -14,6 +14,7 @@
     "font_en": "Times New Roman",
     "size_pt": 10.5,
     "line_spacing": 1.5,
+    "line_spacing_rule": "auto",
     "first_indent_chars": 2.0,
     "align": "both"
   },

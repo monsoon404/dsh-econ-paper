@@ -31,7 +31,7 @@
 ```sh
 dsh plugin add .
 # 或
-dsh plugin add .\dist\dsh-econ-paper-1.0.5.tgz
+dsh plugin add .\dist\dsh-econ-paper-1.0.6.tgz
 ```
 
 桌面端可在 **Plugins → Add plugin** 里选择本包目录或 tgz 文件。发布到 npm 之后也可直接 `dsh plugin add dsh-econ-paper`。
@@ -61,6 +61,15 @@ dsh plugin add .\dist\dsh-econ-paper-1.0.5.tgz
 - `econ-data/scripts/data_probe.py`：读取 CSV 保留前导零；Markdown 报告的变量表显示均值与标准差。
 - `econ-stata/scripts/make_do.py`：字符串型的 id/time/absorb/cluster 自动 `encode` 为 `<var>_n` 并通过 `$V_*` 引用，避免 `xtset`/`reghdfe` 的 `r(109)` 错误。
 - 这些修复在 1.0.5 用合成 CSMAR 面板和 Stata 18 做过端到端复测；完整说明见 `CHANGELOG.md`。
+
+## Word 排版与数值核验（1.0.6 起）
+
+- 模板规格提取取正文节而不是封面节，输出 `sections`、页眉页脚距、装订线、页码起始；固定行距按磅值 `EXACTLY`/`AT_LEAST` 应用；标题样式沿 `basedOn` 继承字体、字号、行距。
+- Word 模板填充：Markdown 首行 `# 论文题目` 会自动作为文档标题并从章节树剥离；图片按 Markdown 文件所在目录解析；存在未匹配的 Markdown 章节时退出码为 1（仍写出 docx 供排查，可用 `--map` 覆盖或 `--append-extra` 追加）；`--clean-notes` 覆盖全文段落与表格。
+- `md2docx.py`：单行 `$$...$$` 不吞后续正文；三线表按 `---:` 设置对齐并设置 `cantSplit`；表题识别收紧；表格字体随 profile；页眉页脚距/方向与页脚页码域去重。
+- `verify_numbers.py`：反引号包裹的占位符渲染时自动剥离；`tables.json` 支持 `columns`/`model_map` 显式列→模型映射；`--strict-columns` 将列错位升级为硬错误。
+- `check_manuscript.py`：读取 docx 时按 body 顺序识别中文自定义标题样式与 `outlineLvl`，不再误报缺章。
+- 同步自同源技能 `wb-enco-paper` v2.0.2；完整说明与回归记录见 `CHANGELOG.md`。
 
 ## 能力边界
 

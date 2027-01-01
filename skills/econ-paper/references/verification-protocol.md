@@ -65,7 +65,7 @@ results.csv / 日志
 
 esttab 列序 = 模型创建序，不按变量名/组别。
 
-`verify_numbers.py` 默认把表第 2 列起依次对应 `results.csv` 的模型顺序。若表经过重排/分组，需人工确认：
+`verify_numbers.py` 默认把表第 2 列起依次对应 `results.csv` 的模型顺序。若表经过重排/分组，在 `tables.json` 对应表对象里显式声明列映射（`"columns": ["M1", "M2", ...]` 或 `{"1": "M1", "2": "M2"}`），并加 `--strict-columns` 运行；数值若出现在其他模型而非映射列，会列为「疑似列对应错误」。同时需人工确认：
 - 用各列 N 反推；
 - 用核心变量系数反查；
 - 在表注写清列对应关系。
@@ -90,9 +90,9 @@ esttab 列序 = 模型创建序，不按变量名/组别。
 2. `stata_run.py` 重跑；
 3. 确认 `results.csv` 是新时间戳、无重复行；
 4. `parse_rtf.py` 重新解析所有表；
-5. `verify_numbers.py --render` 重新渲染正文；
-6. `md2docx.py` 重新生成 docx；
-7. `check_manuscript.py` + `verify_numbers.py` 再跑；
+5. `verify_numbers.py --render` 重新渲染正文，并对渲染稿再跑一次 `--strict-columns`；
+6. `fill_template.py` / `md2docx.py` 一次性重新生成 docx；
+7. `check_manuscript.py`（md + 最终 docx）+ `verify_numbers.py` 再跑；
 8. 抽查 3–5 个关键数字（摘要/基准/机制/异质性）。
 
 **不要**只改表不改正文，或只改正文不改表。

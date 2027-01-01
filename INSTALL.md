@@ -2,24 +2,24 @@
 
 这个包给 DeepSeek Harness（`dsh`）注册五个经济学论文技能：`econ-research`、`econ-literature`、`econ-data`、`econ-stata`、`econ-paper`。装好之后，任何新会话里直接点名技能就能用，不需要斜杠命令，也不用手工往 `~/.dsh/skills` 拷文件。
 
-分发物：`dsh-econ-paper-1.0.5.tgz`（约 190 KB）。
+分发物：`dsh-econ-paper-1.0.6.tgz`（约 200 KB）。
 
 ## 1. 安装
 
 ### 桌面端（推荐）
 
-**Plugins → Add plugin** → 选中 `dsh-econ-paper-1.0.5.tgz`（或解压后的 `package` 文件夹）→ 确认安装 → 按提示刷新页面。
+**Plugins → Add plugin** → 选中 `dsh-econ-paper-1.0.6.tgz`（或解压后的 `package` 文件夹）→ 确认安装 → 按提示刷新页面。
 
 ### 命令行
 
 ```powershell
-dsh plugin add C:\路径\dsh-econ-paper-1.0.5.tgz
+dsh plugin add C:\路径\dsh-econ-paper-1.0.6.tgz
 ```
 
 也可以先解压再装目录：
 
 ```powershell
-tar -xzf dsh-econ-paper-1.0.5.tgz
+tar -xzf dsh-econ-paper-1.0.6.tgz
 dsh plugin add .\package
 ```
 
@@ -28,7 +28,7 @@ dsh plugin add .\package
 把 tgz 的绝对路径交给代理，让它调用：
 
 ```text
-plugin_manager({ action: "install_bundle", target: "C:\\路径\\dsh-econ-paper-1.0.5.tgz" })
+plugin_manager({ action: "install_bundle", target: "C:\\路径\\dsh-econ-paper-1.0.6.tgz" })
 ```
 
 安装结果显示 `application: "applied"` 才算生效；`restart-required` 时重启 DSH。

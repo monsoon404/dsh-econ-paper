@@ -43,7 +43,8 @@ if hasattr(sys.stdout, "reconfigure"):
     except Exception:
         pass
 
-PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_*\-]+){1,2})(?::(\d+))?\s*\}\}")
+PLACEHOLDER = re.compile(
+    r"(`?)\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_*\-]+){1,2})(?::(\d+))?\s*\}\}\1")
 NUM = re.compile(r"(?<![0-9A-Za-z_.\-])(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?)(?![0-9A-Za-z_])")
 YEAR = re.compile(r"^(19|20)\d{2}$")
 CITATION = re.compile(r"\[\d+(?:[-,]\d+)*\]")
@@ -181,16 +182,37 @@ def near_miss(text, facts, rel_tol=0.05):
     return findings
 
 
-def check_table(tables, facts, models, terms, tol=0.5 * 10 ** -4):
-    problems = []
+def check_table(tables, facts, models, terms, tol=0.5 * 10 ** -4,
+                strict_columns=False):
+    """Compare parsed esttab tables against results.csv.
+
+    A table may declare explicit ``columns`` (list or {column_index: model})
+    in tables.json to override the global model order.  A value that exists in
+    another model but not in the mapped column is reported as a likely column
+    mismatch instead of silently passing; with ``strict_columns`` it is a hard
+    error.
+    """
+    problems, column_mismatches = [], []
+
+    def mismatch(entry, global_ok):
+        if global_ok:
+            column_mismatches.append(entry)
+            if strict_columns:
+                problems.append(entry)
+        else:
+            problems.append(entry)
+
     for table in tables:
         rows = table.get("rows") or []
-        for row in rows:
-            if not row:
-                continue
+        declared = table.get("columns") or table.get("model_map") or {}
+        for row_idx, row in enumerate(rows):
+            if not row or row_idx == 0:
+                continue  # first row is the header
             label = row[0].strip()
             if not label or label.startswith("(") or label.startswith("（"):
                 continue  # header row or empty label
+            if label.lower() in ("变量", "variable", "模型", "model", "变量名称"):
+                continue
             stat_row = STAT_ROWS.get(label.lower().replace(" ", ""))
             for col, cell in enumerate(row[1:], 1):
                 raw = cell.replace("*", "").strip()
@@ -202,34 +224,30 @@ def check_table(tables, facts, models, terms, tol=0.5 * 10 ** -4):
                     val = float(raw.replace(",", ""))
                 except ValueError:
                     continue
-                model = models[col - 1] if col - 1 < len(models) else None
+                if isinstance(declared, list):
+                    model = declared[col - 1] if col - 1 < len(declared) else None
+                else:
+                    model = declared.get(str(col), declared.get(col))
+                if model is None:
+                    model = models[col - 1] if col - 1 < len(models) else None
+                entry = {"table": table.get("file", ""), "row": label,
+                         "column": col, "cell": cell, "value": val,
+                         "stat": stat_row or ("se" if is_se else "b"), "model": model}
+                within = lambda c: c is not None and abs(c - val) <= max(tol, abs(val) * 1e-5)
                 if stat_row:
-                    stat = "value"
                     candidates = [facts.get((model, stat_row, "value"))] if model else []
-                    if not any(c is not None and abs(c - val) <= max(tol, abs(val) * 1e-5)
-                               for c in candidates):
+                    if not any(within(c) for c in candidates):
                         global_ok = any(
-                            abs(v - val) <= max(tol, abs(val) * 1e-5)
-                            for (m, t, s), v in facts.items() if t == stat_row)
-                        if not global_ok:
-                            problems.append({"table": table.get("file", ""), "row": label,
-                                             "column": col, "cell": cell, "value": val,
-                                             "stat": stat_row, "model": model})
+                            within(v) for (m, t, s), v in facts.items() if t == stat_row)
+                        mismatch(entry, global_ok)
                     continue
                 stat = "se" if is_se else "b"
                 candidates = [facts.get((model, label, stat))] if model else []
-                if not any(c is not None and abs(c - val) <= max(tol, abs(val) * 1e-5)
-                           for c in candidates):
-                    global_ok = any(abs(v - val) <= max(tol, abs(val) * 1e-5)
-                                    for (m, t, s), v in facts.items()
+                if not any(within(c) for c in candidates):
+                    global_ok = any(within(v) for (m, t, s), v in facts.items()
                                     if s == stat and t == label)
-                    if not global_ok:
-                        problems.append({
-                            "table": table.get("file", ""), "row": label,
-                            "column": col, "cell": cell, "value": val,
-                            "stat": stat, "model": model,
-                        })
-    return problems
+                    mismatch(entry, global_ok)
+    return problems, column_mismatches
 
 
 def main(argv=None) -> int:
@@ -241,6 +259,8 @@ def main(argv=None) -> int:
     ap.add_argument("--report", help="核验报告 Markdown")
     ap.add_argument("--rel-tol", type=float, default=0.05, help="近似数字判定阈值（默认 5%%）")
     ap.add_argument("--check", action="store_true", help="严格模式：近似数字也算失败")
+    ap.add_argument("--strict-columns", action="store_true",
+                    help="严格列映射：表格数值出现在其他模型而非映射列时算硬错误")
     args = ap.parse_args(argv)
 
     paper_path = Path(args.paper)
@@ -257,7 +277,7 @@ def main(argv=None) -> int:
     # ---- placeholders ----
     placeholders, unresolved = [], []
     for m in PLACEHOLDER.finditer(text):
-        key, decimals = m.group(1), m.group(2)
+        key, decimals = m.group(2), m.group(3)
         full = m.group(0)
         value = resolve(key, facts, models, terms)
         if value is None:
@@ -275,10 +295,11 @@ def main(argv=None) -> int:
     near = near_miss(rendered_text, facts, args.rel_tol)
 
     # ---- table check ----
-    table_problems = []
+    table_problems, column_mismatches = [], []
     if args.table:
-        table_problems = check_table(read_table(Path(args.table)), facts, models, terms)
-        rendered_text = rendered_text  # table JSON is independent of prose
+        table_problems, column_mismatches = check_table(
+            read_table(Path(args.table)), facts, models, terms,
+            strict_columns=args.strict_columns)
 
     hard = []
     if unresolved:
@@ -294,7 +315,8 @@ def main(argv=None) -> int:
              f"- 事实来源：`{facts_path}`（{len(facts)} 个数值，{len(models)} 个模型）",
              f"- 占位符：{len(placeholders) + len(unresolved)} 个，可解析 {len(placeholders)}",
              f"- 近似数字线索：{len(near)} 条",
-             f"- 表格异常：{len(table_problems)} 处", ""]
+             f"- 表格异常：{len(table_problems)} 处",
+             f"- 疑似列对应错误：{len(column_mismatches)} 处", ""]
     if unresolved:
         lines += ["## 硬错误：无法解析的占位符", ""]
         for item in unresolved:
@@ -304,6 +326,13 @@ def main(argv=None) -> int:
         lines += ["## 硬错误：表格数字与结果文件不一致", "",
                   "| 表 | 行 | 列 | 单元格 | 模型 | 类型 |", "|---|---|---|---|---|---|"]
         for p in table_problems:
+            lines.append(f"| {p['table']} | {p['row']} | {p['column']} | {p['cell']} | "
+                         f"{p['model'] or '-'} | {p['stat']} |")
+        lines.append("")
+    if column_mismatches:
+        lines += ["## 需人工复核：疑似列对应错误（数值属于其他模型）", "",
+                  "| 表 | 行 | 列 | 单元格 | 映射模型 | 类型 |", "|---|---|---|---|---|---|"]
+        for p in column_mismatches[:60]:
             lines.append(f"| {p['table']} | {p['row']} | {p['column']} | {p['cell']} | "
                          f"{p['model'] or '-'} | {p['stat']} |")
         lines.append("")
@@ -321,7 +350,7 @@ def main(argv=None) -> int:
         for item in placeholders[:80]:
             lines.append(f"- `{item['placeholder']}` -> {item['value']}")
         lines.append("")
-    if not (unresolved or table_problems or near):
+    if not (unresolved or table_problems or near or column_mismatches):
         lines += ["## 结论", "", "所有占位符可解析，正文与表格数字均能在结果文件中找到。", ""]
     report = "\n".join(lines) + "\n"
 
@@ -331,7 +360,8 @@ def main(argv=None) -> int:
         Path(args.render).write_text(rendered_text, encoding="utf-8")
 
     print(f"占位符 {len(placeholders)}/{len(placeholders) + len(unresolved)} 可解析")
-    print(f"近似数字线索 {len(near)} 条；表格异常 {len(table_problems)} 处")
+    print(f"近似数字线索 {len(near)} 条；表格异常 {len(table_problems)} 处；"
+          f"疑似列对应错误 {len(column_mismatches)} 处")
     for msg in hard:
         print("  [X] " + msg)
     if near:

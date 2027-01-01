@@ -43,7 +43,7 @@
 | Unpaywall 无邮箱 | HTTP 422 | 真实邮箱 |
 | 出版商反爬（MDPI 等） | HTTP 403 | 浏览器下载 |
 | 100% 还原学校模板 | 直接格式/域/文本框/封面 | `fill_template.py` 保留模板骨架 + `--map`/`--meta`；人工比对关键页 |
-| 生成可编辑 OMML | python-docx 不支持 | Word 公式编辑器/`office-docx` |
+| 生成可编辑 OMML | python-docx 不支持 | Word 公式编辑器/平台文档处理技能 |
 
 ## 3. 用户必须提供
 

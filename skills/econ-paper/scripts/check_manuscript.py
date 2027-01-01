@@ -24,7 +24,10 @@ import argparse
 import json
 import re
 import sys
+import zipfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -57,30 +60,64 @@ ALIASES = {
 }
 
 
+def _guess_heading_level(text: str) -> int:
+    """Fallback for Chinese templates using direct formatting instead of styles."""
+    t = (text or "").strip()
+    if re.match(r"^[一二三四五六七八九十百]+、", t) or re.match(r"^第[一二三四五六七八九十百]+[章节]", t):
+        return 1
+    if re.match(r"^[（(][一二三四五六七八九十百]+[）)]", t):
+        return 2
+    if re.match(r"^\d+(?:\.\d+)+[、.．]?\s*\S", t) and len(t) < 60:
+        return 3
+    return 0
+
+
 def read_blocks(path: Path):
     if path.suffix.lower() == ".docx":
         try:
             from docx import Document
+            from docx.oxml.ns import qn
+            from extract_template_spec import build_heading_map
         except ImportError:
             raise SystemExit("[FAIL] 读取 docx 需要 python-docx")
+        try:
+            with zipfile.ZipFile(path) as z:
+                hmap = build_heading_map(z)
+        except (OSError, zipfile.BadZipFile):
+            hmap = {}
         doc = Document(path)
+        sid_to_name = {getattr(st, "style_id", ""): (st.name or "") for st in doc.styles}
         blocks = []
-        for p in doc.paragraphs:
-            text = p.text.strip()
-            if not text:
-                continue
-            style = (p.style.name or "")
-            level = 0
-            if style.startswith("Heading"):
-                try:
-                    level = int(style.split()[-1])
-                except ValueError:
-                    level = 1
-            blocks.append({"text": text, "level": level, "style": style})
-        for table in doc.tables:
-            for row in table.rows:
-                blocks.append({"text": " | ".join(c.text for c in row.cells),
-                               "level": 0, "style": "Table"})
+        for child in doc.element.body:
+            if child.tag == qn("w:p"):
+                text = "".join(t.text or "" for t in child.iter(qn("w:t"))).strip()
+                if not text:
+                    continue
+                ppr = child.find(qn("w:pPr"))
+                sid = ""
+                if ppr is not None:
+                    st = ppr.find(qn("w:pStyle"))
+                    if st is not None:
+                        sid = st.get(qn("w:val")) or ""
+                    ol = ppr.find(qn("w:outlineLvl"))
+                else:
+                    ol = None
+                style = sid_to_name.get(sid, "")
+                level = hmap.get(sid, 0)
+                if not level:
+                    m = re.match(r"^(?:heading|标题)\s*(\d)", style, re.I)
+                    if m:
+                        level = int(m.group(1))
+                    elif ol is not None and ol.get(qn("w:val")) is not None:
+                        level = int(ol.get(qn("w:val"))) + 1
+                    else:
+                        level = _guess_heading_level(text)
+                blocks.append({"text": text, "level": level, "style": style or sid})
+            elif child.tag == qn("w:tbl"):
+                for row in child.findall(qn("w:tr")):
+                    cells = ["".join(t.text or "" for t in tc.iter(qn("w:t"))).strip()
+                             for tc in row.findall(qn("w:tc"))]
+                    blocks.append({"text": " | ".join(cells), "level": 0, "style": "Table"})
         return blocks
     blocks = []
     for line in path.read_text(encoding="utf-8-sig").splitlines():

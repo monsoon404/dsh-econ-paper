@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.6 — 2027-01-02
+
+- 同步 WorkBuddy 侧同源技能 `wb-enco-paper` v2.0.2 的 Word 排版与数值核验修复（原诊断 3 个 P0、7 个 P1、7 个 P2，另含 2 项回归补充）：
+  1. `econ-paper/scripts/extract_template_spec.py`：取正文节 `sectPr` 并输出 `sections`；解析页眉/页脚距、装订线、页码起始；`lineRule=exact/atLeast` 输出 `line_spacing_pt` + `line_spacing_rule`；沿 `basedOn` 链继承字体/字号/行距；
+  2. `econ-paper/scripts/md2docx.py`：文档级 H1 作为居中标题并自动提升后续标题层级；单行 `$$...$$` 不再吞后续正文；表格按 `---:` 对齐、`cantSplit` 防断行、表头重复、字体跟随 profile；表题识别收紧；页眉页脚距/方向与页脚 `PAGE` 域去重；
+  3. `econ-paper/scripts/fill_template.py`：图片统一按 Markdown 文件所在目录解析；未匹配 Markdown 章节返回退出码 1；按序匹配增加相似度门槛；分节符/分页符按原相对位置保留；`--clean-notes` 覆盖全文段落与表格单元格；
+  4. `econ-paper/scripts/check_manuscript.py`：按 body 顺序遍历 docx，识别中文自定义标题样式与 `outlineLvl`；
+  5. `econ-paper/scripts/verify_numbers.py`：渲染时剥离占位符两侧反引号；`tables.json` 支持 `columns`/`model_map` 显式列映射，跳过表头行，新增 `--strict-columns` 与“疑似列对应错误”报告；
+  6. 同步 `econ-paper/references/docx-pitfalls.md`、`format-specs.md`、`verification-protocol.md`、`assets/profile.example.json`、`assets/paper-template.md` 与 `econ-paper/SKILL.md`（含先渲染后一次生成、再检查最终 docx 的主线顺序）；`office-docx` 等 DSH 专有名称改为平台通用表述。
+- 行为变更：`fill_template.py` 在存在未匹配 Markdown 章节时退出码由 0 改为 1（仍写出 docx 供排查）；其余新字段/参数为可选、向后兼容。
+- 复测：按 `wb-enco-paper` v2.0.2 的 T1–T8 及补充用例在本包脚本上回归通过；全部 Python 脚本语法通过。
+
 ## 1.0.5 — 2026-12-31
 
 - 修复 6 个原包脚本漏洞（由 WorkBuddy 侧技能锻造师在「整理基准回归所需数据」实测中发现并验证，修复后已用合成 CSMAR 面板 + Stata 18 端到端复测通过）：

@@ -23,7 +23,7 @@ From this package directory or a packed tarball:
 ```sh
 dsh plugin add .
 # or
-dsh plugin add .\dist\dsh-econ-paper-1.0.5.tgz
+dsh plugin add .\dist\dsh-econ-paper-1.0.6.tgz
 ```
 
 In the Desktop app use **Plugins → Add plugin** and pick the package folder or the `.tgz` file. Once the package is published to npm, `dsh plugin add dsh-econ-paper` installs it directly.

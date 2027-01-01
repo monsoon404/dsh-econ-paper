@@ -89,7 +89,9 @@ def parse_styles(z):
         nm_el = st.find(W + "name")
         name = nm_el.get(W + "val") if nm_el is not None else sid
         rpr, ppr = st.find(W + "rPr"), st.find(W + "pPr")
-        spec = {"styleId": sid, "name": name, "type": st.get(W + "type")}
+        based = st.find(W + "basedOn")
+        spec = {"styleId": sid, "name": name, "type": st.get(W + "type"),
+                "based_on": based.get(W + "val") if based is not None else None}
         if rpr is not None:
             rf = rpr.find(W + "rFonts")
             if rf is not None:
@@ -113,10 +115,15 @@ def parse_styles(z):
                 spec["align"] = jc.get(W + "val")
             sp = ppr.find(W + "spacing")
             if sp is not None:
-                ln, rule = sp.get(W + "line"), sp.get(W + "lineRule")
+                ln, rule = sp.get(W + "line"), sp.get(W + "lineRule") or "auto"
                 if ln:
                     try:
-                        spec["line_spacing"] = round(int(ln) / 240, 2) if rule == "auto" else twip_cm(ln)
+                        if rule == "auto":
+                            # 240 twip = 1 倍行距
+                            spec["line_spacing"] = round(int(ln) / 240, 2)
+                        else:
+                            # exact/atLeast 的 w:line 是 twip：20 twip = 1pt
+                            spec["line_spacing_pt"] = round(int(ln) / 20, 2)
                     except (TypeError, ValueError):
                         pass
                     spec["line_rule"] = rule
@@ -132,19 +139,12 @@ def parse_styles(z):
     return out
 
 
-def parse_page(z):
-    try:
-        root = ET.fromstring(z.read("word/document.xml"))
-    except KeyError:
-        return {}
-    sect = root.find(".//" + W + "sectPr")
-    if sect is None:
-        return {}
+def _parse_sect_page(sect):
     pg = {}
     m = sect.find(W + "pgMar")
     if m is not None:
         for k, label in (("top", "上"), ("bottom", "下"), ("left", "左"), ("right", "右"),
-                         ("header", "页眉"), ("footer", "页脚")):
+                         ("header", "页眉"), ("footer", "页脚"), ("gutter", "装订线")):
             v = m.get(W + k)
             if v:
                 pg[f"margin_{label}_cm"] = twip_cm(v)
@@ -154,7 +154,46 @@ def parse_page(z):
         if w_ and h_:
             pg["paper_cm"] = f"{twip_cm(w_)} x {twip_cm(h_)}"
         pg["orientation"] = s.get(W + "orient") or "portrait"
+    pn = sect.find(W + "pgNumType")
+    if pn is not None and pn.get(W + "start"):
+        try:
+            pg["page_num_start"] = int(pn.get(W + "start"))
+        except (TypeError, ValueError):
+            pass
     return pg
+
+
+def parse_sections(z):
+    """Return page settings per section in document order (body-end last)."""
+    try:
+        root = ET.fromstring(z.read("word/document.xml"))
+    except KeyError:
+        return []
+    body = root.find(W + "body")
+    sects = []
+    if body is not None:
+        for p in body.findall(W + "p"):
+            ppr = p.find(W + "pPr")
+            if ppr is not None:
+                s = ppr.find(W + "sectPr")
+                if s is not None:
+                    sects.append(s)
+        end = body.find(W + "sectPr")
+        if end is not None:
+            sects.append(end)
+    if not sects:
+        s = root.find(".//" + W + "sectPr")
+        if s is not None:
+            sects.append(s)
+    return [_parse_sect_page(s) for s in sects]
+
+
+def parse_page(z):
+    """Page settings of the main (body-end) section, falling back to the first."""
+    sections = parse_sections(z)
+    if not sections:
+        return {}
+    return sections[-1] or next((p for p in sections if p), {})
 
 
 def build_heading_map(z):
@@ -318,20 +357,51 @@ def detect_table_style(z):
     return info
 
 
+def _merged_style(styles, sid):
+    """Resolve a style along its basedOn chain; child properties win."""
+    by_id = {st.get("styleId"): st for st in styles}
+    chain, seen = [], set()
+    cur = sid
+    while cur and cur in by_id and cur not in seen:
+        seen.add(cur)
+        chain.append(by_id[cur])
+        cur = by_id[cur].get("based_on")
+    merged = {}
+    for st in reversed(chain):
+        for k, v in st.items():
+            if v is not None and k not in ("styleId", "name", "type", "based_on"):
+                merged[k] = v
+    return merged
+
+
+def _line_body_fields(st):
+    rule = st.get("line_rule") or "auto"
+    body = {"line_spacing_rule": rule}
+    if rule == "auto" or st.get("line_spacing_pt") is None:
+        body["line_spacing"] = st.get("line_spacing") or 1.5
+    else:
+        body["line_spacing"] = 1.5  # 安全回退；实际由 line_spacing_pt 决定
+        body["line_spacing_pt"] = st["line_spacing_pt"]
+    return body
+
+
 def build_profile(page, styles, outline=None, body_style_id=None):
     """Best-effort md2docx profile from the stylesheet and actual paragraphs."""
     outline = outline or []
-    body_st = _style_by_id(styles, body_style_id) if body_style_id else {}
-    normal = body_st or find_style(styles, "normal", "正文", "body text") or {}
+    body_sid = body_style_id if body_style_id else None
+    if not body_sid:
+        fallback = find_style(styles, "normal", "正文", "body text")
+        body_sid = fallback.get("styleId") if fallback else None
+    normal = _merged_style(styles, body_sid)
     profile = {
         "page": page,
         "body": {
             "font_cn": normal.get("eastAsia_font") or "宋体",
             "font_en": normal.get("ascii_font") or "Times New Roman",
             "size_pt": normal.get("size_pt") or 12,
-            "line_spacing": normal.get("line_spacing") or 1.5,
             "first_indent_chars": normal.get("first_indent_chars", 2),
             "align": normal.get("align") or "both",
+            **_line_body_fields(normal),
         },
         "headings": {},
     }
@@ -344,9 +414,10 @@ def build_profile(page, styles, outline=None, body_style_id=None):
         sid = None
         if used.get(level):
             sid = used[level].most_common(1)[0][0]
-        st = _style_by_id(styles, sid) if sid else {}
-        if not st:
-            st = find_style(styles, f"heading {level}", f"标题 {level}", f"标题{level}") or {}
+        else:
+            fallback = find_style(styles, f"heading {level}", f"标题 {level}", f"标题{level}")
+            sid = fallback.get("styleId") if fallback else None
+        st = _merged_style(styles, sid)
         profile["headings"][str(level)] = {
             "font_cn": st.get("eastAsia_font") or profile["body"]["font_cn"],
             "font_en": st.get("ascii_font") or profile["body"]["font_en"],
@@ -395,6 +466,7 @@ def main(argv=None) -> int:
     result = {
         "file": str(path.resolve()),
         "page": page,
+        "sections": parse_sections(z),
         "table": table,
         "heading_levels": dict(sorted(levels.items())),
         "heading_style_map": hmap,

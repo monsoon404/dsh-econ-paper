@@ -75,7 +75,7 @@ rf.set(qn("w:eastAsia"), "宋体")
 
 - python-docx 不支持 OMML；
 - `md2docx.py` 把 `$$...$$` 作为文本（Cambria Math），不可编辑；
-- 正式提交用 Word 公式编辑器重排，或 `office-docx` 技能；
+- 正式提交用 Word 公式编辑器重排，或平台提供的文档处理技能；
 - 公式编号用右对齐制表位或表格。
 
 ## 9. 文档结构
@@ -89,14 +89,17 @@ rf.set(qn("w:eastAsia"), "宋体")
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 中文变宋体/等线 | 只设 ascii 字体 | 设 `w:eastAsia` |
-| 目录空 | 标题不是 Heading 样式/未更新域 | 用 Heading，更新目录 |
+| 中文变宋体/等线 | 只设 ascii 字体，或自定义标题样式靠 `basedOn` 继承字体 | 设 `w:eastAsia`；`extract_template_spec.py` 沿 `basedOn` 递归继承 |
+| 目录空 | 标题不是 Heading 样式/未更新域 | 用 Heading，更新目录；`check_manuscript.py` 也能识别中文自定义标题样式 |
 | 页码从 1 开始但前置部分也 1 | 未分节 | 分节 + 页码格式 |
 | 表格有竖线 | `Table Grid` 样式 | 覆盖 `tblBorders` |
-| 表格跨页断行 | 未设“段中不分页”/行高 | 设置行属性 |
+| 表格跨页断行 | 未设“段中不分页”/行高 | 两个转换器已给每行加 `w:cantSplit` |
 | 公式变图片/乱码 | 转换器不支持 OMML | Word 重排 |
 | 打开提示“内容有问题” | XML 非法/关系缺失 | 用 Word 修复/重新生成 |
-| 页边距不对 | twip 换算错 | 用 `twip*2.54/1440` |
+| 页边距不对 | twip 换算错，或取到了封面节而非正文节 | 用 `twip*2.54/1440`；核对 `spec.json` 的 `sections` 与 `page` |
+| 固定行距被压扁 | 把 `exact`/`atLeast` 的 twip 当成倍数 | `profile` 用 `line_spacing_rule` + `line_spacing_pt`，下游按磅值设置 |
+| 图片变 `[缺图: ...]` | 相对路径基准不是 md 所在目录 | 图片放 md 同级 `figures/`；两个转换器均按 md 目录解析 |
+| 模板填充正文为空 | Markdown 首行 `# 论文题目` 使章节降级 | 两个转换器已自动剥离文档级 H1 并升级后续标题；核对 `--report mapping.md` |
 
 ## 11. 验证
 
@@ -106,8 +109,8 @@ python scripts/extract_template_spec.py 生成.docx --json check.json
 
 看页面/标题/表格是否符合预期；再用 Word 打开目视检查封面/目录/表格/公式/页码。
 
-## 12. 与 office-docx 技能的分工
+## 12. 与平台文档处理技能的分工
 
 - `md2docx.py`：从 Markdown 生成结构正确的初稿；
-- `office-docx`：精细 OOXML 编辑、模板套版、修订、批注、转换 PDF；
-- 不要用 `md2docx.py` 追求 100% 学校模板还原；需要时走 `--base-docx` + `office-docx`。
+- 平台文档处理技能：精细 OOXML 编辑、模板套版、修订、批注、转换 PDF；
+- 不要用 `md2docx.py` 追求 100% 学校模板还原；需要时走 `--base-docx` + 平台文档处理技能。

@@ -51,6 +51,7 @@ from extract_template_spec import (  # noqa: E402
 )
 
 from docx import Document  # noqa: E402
+from docx.enum.table import WD_TABLE_ALIGNMENT  # noqa: E402
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK  # noqa: E402
 from docx.oxml import OxmlElement  # noqa: E402
 from docx.oxml.ns import qn  # noqa: E402
@@ -76,6 +77,7 @@ class Block:
     kind: str                 # p / table / image / equation / pagebreak / list
     text: str = ""
     rows: list = field(default_factory=list)
+    aligns: list = field(default_factory=list)
     path: str = ""
     caption: str = ""
     ordered: bool = False
@@ -110,7 +112,7 @@ def _join_lines(lines):
 
 
 def parse_markdown(text: str) -> Section:
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text, _ = m2d.split_doc_title(text)
     root = Section(0, "")
     stack = [root]
     lines = text.split("\n")
@@ -136,14 +138,18 @@ def parse_markdown(text: str) -> Section:
             continue
         if stripped.startswith("$$"):
             flush()
-            math = stripped.strip("$")
-            i += 1
-            while i < len(lines) and "$$" not in lines[i]:
-                math += " " + lines[i].strip()
+            if len(stripped) > 4 and stripped.endswith("$$"):
+                math = stripped[2:-2]
                 i += 1
-            if i < len(lines):
-                math += " " + lines[i].strip().strip("$")
+            else:
+                math = stripped.strip("$")
                 i += 1
+                while i < len(lines) and "$$" not in lines[i]:
+                    math += " " + lines[i].strip()
+                    i += 1
+                if i < len(lines):
+                    math += " " + lines[i].strip().strip("$")
+                    i += 1
             stack[-1].blocks.append(Block("equation", math.strip()))
             continue
         h = re.match(r"^(#{1,6})\s+(.*)$", stripped)
@@ -161,11 +167,12 @@ def parse_markdown(text: str) -> Section:
         if stripped.startswith("|") and i + 1 < len(lines) and m2d.TABLE_SEP.match(lines[i + 1]):
             flush()
             rows = [_split_row(stripped)]
+            aligns = m2d.table_alignments(lines[i + 1])
             i += 2
             while i < len(lines) and lines[i].strip().startswith("|"):
                 rows.append(_split_row(lines[i].strip()))
                 i += 1
-            stack[-1].blocks.append(Block("table", rows=rows))
+            stack[-1].blocks.append(Block("table", rows=rows, aligns=aligns))
             continue
         img = re.match(r"^!\[(.*?)\]\((.*?)\)", stripped)
         if img:
@@ -424,7 +431,15 @@ def match_tree(tpl_root, md_root, mapping_override=None):
         remaining_m = [s for s in md_children if id(s) not in used_md
                        and _norm(s.title) not in SPECIAL]
         if allow_order:
+            same_count = len(remaining_t) == len(remaining_m)
             for tsec, msec in zip(remaining_t, remaining_m):
+                # Only fall back to positional matching when the two remaining
+                # chains have the same length or at least share some wording;
+                # otherwise an unrelated extra chapter would silently steal a
+                # template section.
+                if not same_count and difflib.SequenceMatcher(
+                        None, _norm(tsec.title), _norm(msec.title)).ratio() < 0.2:
+                    continue
                 pairs.append((tsec, msec))
                 used_md.add(id(msec))
                 match_level(tsec, msec, allow_order)
@@ -442,10 +457,11 @@ def match_tree(tpl_root, md_root, mapping_override=None):
 
 class Filler:
     def __init__(self, doc: Document, profile: dict, body_style_id: str = "1",
-                 ref_style_name: str | None = None):
+                 ref_style_name: str | None = None, md_dir: Path | None = None):
         self.doc = doc
         self.body = doc.element.body
         self.profile = profile
+        self.md_dir = md_dir
         self.body_cfg = profile.get("body", {})
         self.body_style_name = "Normal"
         for st in doc.styles:
@@ -481,7 +497,7 @@ class Filler:
                 p.style = self.body_style
         body = self.body_cfg
         pf = p.paragraph_format
-        pf.line_spacing = float(body.get("line_spacing", 1.5))
+        m2d.apply_line_spacing(pf, body)
         pf.space_before = Pt(0)
         pf.space_after = Pt(0)
         p.alignment = {"both": WD_ALIGN_PARAGRAPH.JUSTIFY,
@@ -519,23 +535,36 @@ class Filler:
         p.paragraph_format.space_after = Pt(3 if before else 6)
         return p
 
-    def _table(self, rows, anchor):
+    def _table(self, rows, anchor, aligns=None):
         ncols = max(len(r) for r in rows)
         table = self.doc.add_table(rows=len(rows), cols=ncols)
-        table.alignment = 1
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+        table.autofit = True
+        aligns = aligns or []
+        body = self.body_cfg
+        align_map = {"left": WD_ALIGN_PARAGRAPH.LEFT,
+                     "center": WD_ALIGN_PARAGRAPH.CENTER,
+                     "right": WD_ALIGN_PARAGRAPH.RIGHT}
         for i, row in enumerate(rows):
+            trpr = table.rows[i]._tr.get_or_add_trPr()
+            trpr.append(OxmlElement("w:cantSplit"))
             for j in range(ncols):
                 cell = table.cell(i, j)
                 cell.text = ""
                 p = cell.paragraphs[0]
-                p.alignment = WD_ALIGN_PARAGRAPH.CENTER if i == 0 else WD_ALIGN_PARAGRAPH.LEFT
+                if i == 0:
+                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                else:
+                    p.alignment = align_map.get(
+                        aligns[j] if j < len(aligns) else "left", WD_ALIGN_PARAGRAPH.LEFT)
                 r = p.add_run(row[j] if j < len(row) else "")
-                m2d.apply_font(r, "宋体", "Times New Roman", 10.5, bold=(i == 0))
+                m2d.apply_font(r, body.get("font_cn", "宋体"),
+                               body.get("font_en", "Times New Roman"),
+                               10.5, bold=(i == 0))
         m2d.set_three_line(table)
-        trpr = table.rows[0]._tr.get_or_add_trPr()
         hdr = OxmlElement("w:tblHeader")
         hdr.set(qn("w:val"), "true")
-        trpr.append(hdr)
+        table.rows[0]._tr.get_or_add_trPr().append(hdr)
         self.counts["tables"] += 1
         self._insert_before(table._tbl, anchor)
 
@@ -544,7 +573,8 @@ class Filler:
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         target = Path(path)
         if not target.is_absolute():
-            target = (Path.cwd() / target).resolve()
+            base = self.md_dir if self.md_dir is not None else Path.cwd()
+            target = (base / target).resolve()
         if target.is_file():
             p.add_run().add_picture(str(target), width=Cm(14))
             self.counts["images"] += 1
@@ -561,7 +591,9 @@ class Filler:
             if b.kind == "p":
                 is_kw = bool(re.match(r"^\**\s*(关键词|关键字|keywords?)\**\s*[：:]",
                                       b.text, re.I))
-                is_cap = (b.text.strip().startswith("表")
+                is_cap = (bool(re.match(r"^表\s*(?:\d+[-—.]\d+|[A-Za-z]\b|\d+\b)",
+                                        b.text.strip()))
+                          and len(b.text.strip()) < 60
                           and idx + 1 < len(blocks) and blocks[idx + 1].kind == "table")
                 if is_cap:
                     p = self._caption(b.text)
@@ -583,36 +615,35 @@ class Filler:
                     m2d.apply_font(r, "宋体", "Cambria Math", float(self.body_cfg.get("size_pt", 12)))
                 self._insert_before(p._p, anchor)
             elif b.kind == "table":
-                caption = None
-                if b.rows:
-                    nxt = b.rows[0][0] if b.rows[0] else ""
-                    if nxt.startswith("表"):
-                        caption = nxt
-                        b.rows = b.rows[1:]
-                if caption:
-                    c = self._caption(caption, before=True)
-                    self._insert_before(c._p, anchor)
-                self._table(b.rows, anchor)
+                self._table(b.rows, anchor, b.aligns)
             elif b.kind == "image":
                 self._image(b.path, b.caption, anchor)
             elif b.kind == "pagebreak":
                 p = self.doc.add_paragraph()
                 p.add_run().add_break(WD_BREAK.PAGE)
                 self._insert_before(p._p, anchor)
+            elif b.kind == "control":
+                el = b.rows[0] if b.rows else None
+                if b.text == "sect" and el is not None:
+                    self._insert_before(el, anchor)
+                else:
+                    p = self.doc.add_paragraph()
+                    p.add_run().add_break(WD_BREAK.PAGE)
+                    self._insert_before(p._p, anchor)
 
     def fill_section(self, tsec: Section, msec: Section | None):
         anchor = tsec.next_heading_el
-        controls = []   # ("sect", element) or ("page", None)
-        for el in tsec.content_els:
+        controls = []   # (position, "sect"/"page", element)
+        for pos, el in enumerate(tsec.content_els):
             if el.tag == qn("w:p") and el.find(".//" + qn("w:sectPr")) is not None:
-                controls.append(("sect", el))
+                controls.append((pos, "sect", el))
                 continue
             if el.tag == qn("w:p"):
                 br = el.find(".//" + qn("w:br"))
                 if br is not None and br.get(qn("w:type")) == "page":
                     # The page-break paragraph may still carry sample text;
                     # preserve the break, not the text.
-                    controls.append(("page", None))
+                    controls.append((pos, "page", None))
                     continue
         for el in list(tsec.content_els):
             try:
@@ -620,18 +651,18 @@ class Filler:
             except ValueError:
                 pass
         ref_mode = _norm(tsec.title) in ("参考文献", "references")
-        if msec is not None:
-            self.render_blocks(msec.blocks, anchor, ref_mode=ref_mode)
-        for kind, el in controls:
-            if kind == "sect":
-                if anchor is not None:
-                    anchor.addprevious(el)
-                else:
-                    self._insert_before(el, None)
-            else:
-                p = self.doc.add_paragraph()
-                p.add_run().add_break(WD_BREAK.PAGE)
-                self._insert_before(p._p, anchor)
+        blocks = list(msec.blocks) if msec is not None else []
+        if controls:
+            # Keep section/page breaks near their original relative position
+            # instead of stacking all of them at the end of the section.
+            total = max(len(tsec.content_els), 1)
+            merged = [(int(round(pos / total * len(blocks))),
+                       Block("control", text=kind, rows=[el] if el is not None else []))
+                      for pos, kind, el in controls]
+            merged += [(idx, b) for idx, b in enumerate(blocks)]
+            merged.sort(key=lambda x: x[0])
+            blocks = [b for _, b in merged]
+        self.render_blocks(blocks, anchor, ref_mode=ref_mode)
         self.counts["sections"] += 1
 
     def replace_heading_text(self, tsec: Section, title: str):
@@ -768,7 +799,8 @@ def main(argv=None) -> int:
     pairs, unmatched_tpl, unmatched_md = match_tree(tpl_root, md_root, override)
 
     filler = Filler(doc, profile, body_style_id=body_style_id,
-                    ref_style_name=ref_style_name)
+                    ref_style_name=ref_style_name,
+                    md_dir=Path(args.md).parent.resolve())
     for tsec, msec in pairs:
         filler.fill_section(tsec, msec)
         if args.replace_headings:
@@ -781,9 +813,12 @@ def main(argv=None) -> int:
         meta = json.loads(Path(args.meta).read_text(encoding="utf-8-sig"))
         cover_changes = fill_cover(doc, meta)
     if args.clean_notes:
-        for p in list(doc.paragraphs[:60]):
+        note_hints = ("此处", "阅后删除", "请填写", "填写", "示例", "模板", "删除")
+        for p in list(doc.paragraphs) + [p for t in doc.tables
+                                         for row in t.rows for c in row.cells
+                                         for p in c.paragraphs]:
             text = p.text.strip()
-            if text.startswith(("注：", "注:")) and ("此处" in text or "阅后删除" in text):
+            if text.startswith(("注：", "注:")) and any(h in text for h in note_hints):
                 try:
                     p._p.getparent().remove(p._p)
                 except Exception:
@@ -863,7 +898,7 @@ def main(argv=None) -> int:
         print(f"     段落 {filler.counts['paragraphs']}，表格 {filler.counts['tables']}，"
               f"图片 {filler.counts['images']}")
         print("提示: 打开 Word 后更新目录域；封面信息若未填，用 --meta 或手工填写。")
-    return 0
+    return 1 if unmatched_md else 0
 
 
 if __name__ == "__main__":
